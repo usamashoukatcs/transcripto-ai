@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"github.com/usama1031/transcripto-ai/config"
 	"gorm.io/gorm"
 )
 
@@ -19,4 +20,13 @@ type User struct {
 	Refresh_Token *string   `json:"refresh_token"`
 	Created_at    time.Time `json:"created_at"`
 	Updated_at    time.Time `json:"updated_at"`
+}
+
+func FindUserByEmail(email string) (User, error) {
+	var user User
+
+	db := config.GetDB()
+	result := db.Where("email = ?", email).First(&user)
+
+	return user, result.Error
 }

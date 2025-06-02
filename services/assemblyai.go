@@ -1,0 +1,254 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"time"
+)
+
+const (
+	assemblyUploadURL     = "https://api.assemblyai.com/v2/upload"
+	assemblyTranscriptURL = "https://api.assemblyai.com/v2/transcript"
+	assemblyAPIKeyEnv     = "ASSEMBLY_AI_API_KEY"
+)
+
+type transcriptRequest struct {
+	AudioURL string `json:"audio_url"`
+}
+
+type transcriptResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Text   string `json:"text"`
+	Error  string `json:"error"`
+}
+
+type TranscriptionResult struct {
+	Text  string
+	Error error
+}
+
+type TranscriptionJobResult struct {
+	FilePath string
+	Result   TranscriptionResult
+}
+
+func TranscribeFileWithContext(ctx context.Context, filePath string) (string, error) {
+	apiKey, err := getAPIKey()
+	if err != nil {
+		return "", err
+	}
+
+	uploadURL, err := uploadFile(ctx, filePath, apiKey)
+	if err != nil {
+		return "", fmt.Errorf("upload error: %w", err)
+	}
+
+	transcriptID, err := startTranscription(ctx, uploadURL, apiKey)
+
+	if err != nil {
+		return "", fmt.Errorf("start transcription error: %w", err)
+	}
+
+	transcriptText, err := pollTranscriptionResult(ctx, transcriptID, apiKey)
+
+	if err != nil {
+		return "", fmt.Errorf("polling transcription error: %w", err)
+	}
+
+	return transcriptText, nil
+
+}
+
+func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan TranscriptionJobResult {
+	results := make(chan TranscriptionJobResult)
+
+	go func() {
+		defer close(results)
+		for _, file := range files {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				go func(f string) {
+					text, err := TranscribeFileWithContext(ctx, f)
+					results <- TranscriptionJobResult{
+						FilePath: f,
+						Result:   TranscriptionResult{Text: text, Error: err},
+					}
+				}(file)
+			}
+		}
+	}()
+
+	return results
+}
+
+func getAPIKey() (string, error) {
+	apiKey := os.Getenv(assemblyAPIKeyEnv)
+	if apiKey == "" {
+		return "", errors.New("AssemblyAI API key not set in environment variable " + assemblyAPIKeyEnv)
+	}
+	return apiKey, nil
+}
+
+func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return "", err
+	}
+
+	defer file.Close()
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+
+	part, err := writer.CreateFormFile("file", file.Name())
+
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := io.Copy(part, file); err != nil {
+		return "", err
+	}
+
+	if err := writer.Close(); err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", assemblyUploadURL, body)
+
+	if err != nil {
+		return "", err
+	}
+
+	req.Header.Set("Authorization", apiKey)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return "", fmt.Errorf("upload failed with status %d", resp.StatusCode)
+	}
+
+	var result struct {
+		UploadURL string `json:"upload_urk"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", err
+	}
+
+	if result.UploadURL == "" {
+		return "", errors.New("no upload_url returned from AssemblyAI")
+	}
+
+	return result.UploadURL, nil
+
+}
+
+func startTranscription(ctx context.Context, audioURL, apiKey string) (string, error) {
+	payload := transcriptRequest{AudioURL: audioURL}
+
+	jsonPayload, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", assemblyTranscriptURL, bytes.NewBuffer(jsonPayload))
+	if err != nil {
+		return "", err
+	}
+
+	req.Header.Set("Authorization", apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+
+	if err != nil {
+		return "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return "", fmt.Errorf("transcription request failed with status %d", resp.StatusCode)
+	}
+
+	var transRes transcriptResponse
+
+	if err := json.NewDecoder(resp.Body).Decode(&transRes); err != nil {
+		return "", err
+	}
+
+	if transRes.ID == "" {
+		return "", errors.New("no transcription job ID returned")
+	}
+
+	return transRes.ID, nil
+
+}
+
+func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (string, error) {
+	url := fmt.Sprintf("%s%s", assemblyTranscriptURL, transcriptID)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		default:
+			req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+			if err != nil {
+				return "", err
+			}
+
+			req.Header.Set("Authorization", apiKey)
+
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return "", err
+			}
+
+			if resp.StatusCode != http.StatusOK {
+				resp.Body.Close()
+				return "", fmt.Errorf("status check failed with status %d", resp.StatusCode)
+			}
+
+			var result transcriptResponse
+
+			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+				resp.Body.Close()
+				return "", err
+			}
+
+			resp.Body.Close()
+
+			switch result.Status {
+			case "completed":
+				return result.Text, nil
+			case "error":
+				return "", errors.New("transcription failed: " + result.Error)
+			case "queued", "processing":
+				log.Println("Transcription in progress...")
+				time.Sleep(4 * time.Second)
+			default:
+				return "", errors.New("unexpected transcription status: " + result.Status)
+
+			}
+		}
+	}
+}
