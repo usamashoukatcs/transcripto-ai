@@ -20,7 +20,7 @@ const (
 	assemblyAPIKeyEnv     = "ASSEMBLY_AI_API_KEY"
 )
 
-type transcriptRequest struct {
+type TranscriptRequest struct {
 	AudioURL string `json:"audio_url"`
 }
 
@@ -42,6 +42,7 @@ type TranscriptionJobResult struct {
 }
 
 func TranscribeFileWithContext(ctx context.Context, filePath string) (string, error) {
+
 	apiKey, err := getAPIKey()
 	if err != nil {
 		return "", err
@@ -146,7 +147,7 @@ func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
 	}
 
 	var result struct {
-		UploadURL string `json:"upload_urk"`
+		UploadURL string `json:"upload_url"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
@@ -204,6 +205,7 @@ func startTranscription(ctx context.Context, audioURL, apiKey string) (string, e
 }
 
 func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (string, error) {
+
 	url := fmt.Sprintf("%s%s", assemblyTranscriptURL, transcriptID)
 
 	for {
