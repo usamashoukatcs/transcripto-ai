@@ -6,11 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	"github.com/usama1031/transcripto-ai/cli"
 	"github.com/usama1031/transcripto-ai/config"
 	"github.com/usama1031/transcripto-ai/models"
 	"github.com/usama1031/transcripto-ai/routes"
-	"github.com/usama1031/transcripto-ai/services"
 )
 
 func main() {
@@ -21,22 +19,22 @@ func main() {
 		log.Fatal("Error loading .env file")
 	}
 
-	args := cli.ParseArgs()
+	// args := cli.ParseArgs()
 
-	if args.FilePath != "" && args.UserEmail != "" {
-		config.Connect()
+	// if args.FilePath != "" && args.UserEmail != "" {
+	// 	config.Connect()
 
-		result, err := services.ProcessFile(args.FilePath, args.UserEmail)
+	// 	result, err := services.ProcessFile(args.FilePath, args.UserEmail)
 
-		if err != nil {
-			log.Fatal("Error: %v", err)
-		}
+	// 	if err != nil {
+	// 		log.Fatal("Error: %v", err)
+	// 	}
 
-		log.Printf("Transcript saved to: %s\n", result.TranscriptPath)
-		log.Printf("Summary saved to: %s\n", result.SummaryPath)
-		return
+	// 	log.Printf("Transcript saved to: %s\n", result.TranscriptPath)
+	// 	log.Printf("Summary saved to: %s\n", result.SummaryPath)
+	// 	return
 
-	}
+	// }
 
 	config.Connect()
 

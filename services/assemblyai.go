@@ -21,7 +21,9 @@ const (
 )
 
 type TranscriptRequest struct {
-	AudioURL string `json:"audio_url"`
+	AudioURL      string `json:"audio_url"`
+	Summarization bool   `json:"summarization"`
+	SummaryType   string `json:"summary_type,omitempty"`
 }
 
 type transcriptResponse struct {
@@ -163,7 +165,7 @@ func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
 }
 
 func startTranscription(ctx context.Context, audioURL, apiKey string) (string, error) {
-	payload := transcriptRequest{AudioURL: audioURL}
+	payload := TranscriptRequest{AudioURL: audioURL, Summarization: true, SummaryType: "bullets"}
 
 	jsonPayload, err := json.Marshal(payload)
 	if err != nil {
