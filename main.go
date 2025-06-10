@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"github.com/usama1031/transcripto-ai/config"
+	"github.com/usama1031/transcripto-ai/middleware"
 	"github.com/usama1031/transcripto-ai/models"
 	"github.com/usama1031/transcripto-ai/routes"
 )
@@ -45,6 +46,10 @@ func main() {
 	router.Use(gin.Logger())
 
 	routes.UserRoutes(router)
+
+	router.Use(middleware.Authentication())
+
+	routes.TranscribeRoutes(router)
 
 	port := os.Getenv("PORT")
 	if port == "" {

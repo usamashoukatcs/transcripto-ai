@@ -56,7 +56,7 @@ func SignUp() gin.HandlerFunc {
 
 		user.Refresh_Token = &refreshToken
 
-		if err := config.GetDB().Create(&user); err != nil {
+		if err := config.GetDB().Create(&user).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
 			return
 		}

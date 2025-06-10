@@ -5,6 +5,6 @@ import (
 	"github.com/usama1031/transcripto-ai/controllers"
 )
 
-func transcribeRoutes(incomingRoutes *gin.Engine) {
+func TranscribeRoutes(incomingRoutes *gin.Engine) {
 	incomingRoutes.GET("/transcribe", controllers.TranscribeHandler())
 }
