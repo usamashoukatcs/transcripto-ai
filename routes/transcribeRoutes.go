@@ -7,4 +7,5 @@ import (
 
 func TranscribeRoutes(incomingRoutes *gin.Engine) {
 	incomingRoutes.GET("/transcribe", controllers.TranscribeHandler())
+	incomingRoutes.POST("/transcribe", controllers.TranscribeHandler())
 }

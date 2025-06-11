@@ -23,6 +23,7 @@ const (
 type TranscriptRequest struct {
 	AudioURL      string `json:"audio_url"`
 	Summarization bool   `json:"summarization"`
+	SummaryModel  string `json:"summary_model"`
 	SummaryType   string `json:"summary_type,omitempty"`
 }
 
@@ -34,8 +35,9 @@ type transcriptResponse struct {
 }
 
 type TranscriptionResult struct {
-	Text  string
-	Error error
+	Text    string
+	Summary string
+	Error   error
 }
 
 type TranscriptionJobResult struct {
@@ -43,28 +45,34 @@ type TranscriptionJobResult struct {
 	Result   TranscriptionResult
 }
 
-func TranscribeFileWithContext(ctx context.Context, filePath string) (string, error) {
+func TranscribeFileWithContext(ctx context.Context, filePath string, summarization bool, summaryModel, summaryType string) (string, string, error) {
 
 	apiKey, err := getAPIKey()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	uploadURL, err := uploadFile(ctx, filePath, apiKey)
+
 	if err != nil {
-		return "", fmt.Errorf("upload error: %w", err)
+		return "", "", fmt.Errorf("upload error: %w", err)
 	}
 
-	transcriptID, err := startTranscription(ctx, uploadURL, apiKey)
+	transcriptID, err := startTranscription(ctx, TranscriptRequest{
+		AudioURL:      uploadURL,
+		Summarization: summarization,
+		SummaryModel:  summaryModel,
+		SummaryType:   summaryType,
+	}, apiKey)
 
 	if err != nil {
-		return "", fmt.Errorf("start transcription error: %w", err)
+		return "", "", fmt.Errorf("start transcription error: %w", err)
 	}
 
 	transcriptText, err := pollTranscriptionResult(ctx, transcriptID, apiKey)
 
 	if err != nil {
-		return "", fmt.Errorf("polling transcription error: %w", err)
+		return "", "", fmt.Errorf("polling transcription error: %w", err)
 	}
 
 	return transcriptText, nil
@@ -82,10 +90,10 @@ func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan Tra
 				return
 			default:
 				go func(f string) {
-					text, err := TranscribeFileWithContext(ctx, f)
+					text, summary, err := TranscribeFileWithContext(ctx, f, false, "", "")
 					results <- TranscriptionJobResult{
 						FilePath: f,
-						Result:   TranscriptionResult{Text: text, Error: err},
+						Result:   TranscriptionResult{Text: text, Summary: summary, Error: err},
 					}
 				}(file)
 			}
@@ -160,17 +168,20 @@ func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
 		return "", errors.New("no upload_url returned from AssemblyAI")
 	}
 
+	log.Printf("Upload URL: %s\n", result.UploadURL)
+
 	return result.UploadURL, nil
 
 }
 
-func startTranscription(ctx context.Context, audioURL, apiKey string) (string, error) {
-	payload := TranscriptRequest{AudioURL: audioURL, Summarization: true, SummaryType: "bullets"}
+func startTranscription(ctx context.Context, reqData TranscriptRequest, apiKey string) (string, error) {
 
-	jsonPayload, err := json.Marshal(payload)
+	jsonPayload, err := json.Marshal(reqData)
 	if err != nil {
 		return "", err
 	}
+
+	log.Printf("Sending to AssemblyAI: %s\n", string(jsonPayload))
 
 	req, err := http.NewRequestWithContext(ctx, "POST", assemblyTranscriptURL, bytes.NewBuffer(jsonPayload))
 	if err != nil {
@@ -208,7 +219,7 @@ func startTranscription(ctx context.Context, audioURL, apiKey string) (string, e
 
 func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (string, error) {
 
-	url := fmt.Sprintf("%s%s", assemblyTranscriptURL, transcriptID)
+	url := fmt.Sprintf("%s/%s", assemblyTranscriptURL, transcriptID)
 
 	for {
 		select {
@@ -221,6 +232,7 @@ func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (
 			}
 
 			req.Header.Set("Authorization", apiKey)
+			req.Header.Set("Content-Type", apiKey)
 
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
