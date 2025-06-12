@@ -28,10 +28,11 @@ type TranscriptRequest struct {
 }
 
 type transcriptResponse struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Text   string `json:"text"`
-	Error  string `json:"error"`
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Text    string `json:"text"`
+	Summary string `json:"summary"`
+	Error   string `json:"error"`
 }
 
 type TranscriptionResult struct {
@@ -69,13 +70,13 @@ func TranscribeFileWithContext(ctx context.Context, filePath string, summarizati
 		return "", "", fmt.Errorf("start transcription error: %w", err)
 	}
 
-	transcriptText, err := pollTranscriptionResult(ctx, transcriptID, apiKey)
+	transcriptText, summaryText, err := pollTranscriptionResult(ctx, transcriptID, apiKey)
 
 	if err != nil {
 		return "", "", fmt.Errorf("polling transcription error: %w", err)
 	}
 
-	return transcriptText, nil
+	return transcriptText, summaryText, nil
 
 }
 
@@ -217,18 +218,18 @@ func startTranscription(ctx context.Context, reqData TranscriptRequest, apiKey s
 
 }
 
-func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (string, error) {
+func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (string, string, error) {
 
 	url := fmt.Sprintf("%s/%s", assemblyTranscriptURL, transcriptID)
 
 	for {
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", "", ctx.Err()
 		default:
 			req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 
 			req.Header.Set("Authorization", apiKey)
@@ -236,33 +237,33 @@ func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (
 
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 
 			if resp.StatusCode != http.StatusOK {
 				resp.Body.Close()
-				return "", fmt.Errorf("status check failed with status %d", resp.StatusCode)
+				return "", "", fmt.Errorf("status check failed with status %d", resp.StatusCode)
 			}
 
 			var result transcriptResponse
 
 			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 				resp.Body.Close()
-				return "", err
+				return "", "", err
 			}
 
 			resp.Body.Close()
 
 			switch result.Status {
 			case "completed":
-				return result.Text, nil
+				return result.Text, result.Summary, nil
 			case "error":
-				return "", errors.New("transcription failed: " + result.Error)
+				return "", "", errors.New("transcription failed: " + result.Error)
 			case "queued", "processing":
 				log.Println("Transcription in progress...")
 				time.Sleep(4 * time.Second)
 			default:
-				return "", errors.New("unexpected transcription status: " + result.Status)
+				return "", "", errors.New("unexpected transcription status: " + result.Status)
 
 			}
 		}

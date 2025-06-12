@@ -21,7 +21,13 @@ func TranscribeHandler() gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
 		defer cancel()
 
-		transcribedText, err := services.TranscribeFileWithContext(ctx, req.AudioURL, req.Summarization, req.SummaryModel, req.SummaryType)
+		transcribedText, summary, err := services.TranscribeFileWithContext(
+			ctx,
+			req.AudioURL,
+			req.Summarization,
+			req.SummaryModel,
+			req.SummaryType,
+		)
 
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Transcription failed!", "details": err.Error()})
