@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/usama1031/transcripto-ai/models"
 )
 
 const (
@@ -20,46 +22,20 @@ const (
 	assemblyAPIKeyEnv     = "ASSEMBLY_AI_API_KEY"
 )
 
-type TranscriptRequest struct {
-	AudioURL      string `json:"audio_url"`
-	Summarization bool   `json:"summarization"`
-	SummaryModel  string `json:"summary_model"`
-	SummaryType   string `json:"summary_type,omitempty"`
-}
-
-type transcriptResponse struct {
-	ID      string `json:"id"`
-	Status  string `json:"status"`
-	Text    string `json:"text"`
-	Summary string `json:"summary"`
-	Error   string `json:"error"`
-}
-
-type TranscriptionResult struct {
-	Text    string
-	Summary string
-	Error   error
-}
-
-type TranscriptionJobResult struct {
-	FilePath string
-	Result   TranscriptionResult
-}
-
-func TranscribeFileWithContext(ctx context.Context, filePath string, summarization bool, summaryModel, summaryType string) (string, string, error) {
+func TranscribeFileWithContext(ctx context.Context, filePath string, summarization bool, summaryModel, summaryType string) (string, string, string, error) {
 
 	apiKey, err := getAPIKey()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	uploadURL, err := uploadFile(ctx, filePath, apiKey)
 
 	if err != nil {
-		return "", "", fmt.Errorf("upload error: %w", err)
+		return "", "", "", fmt.Errorf("upload error: %w", err)
 	}
 
-	transcriptID, err := startTranscription(ctx, TranscriptRequest{
+	transcriptID, err := startTranscription(ctx, models.TranscriptRequest{
 		AudioURL:      uploadURL,
 		Summarization: summarization,
 		SummaryModel:  summaryModel,
@@ -67,21 +43,21 @@ func TranscribeFileWithContext(ctx context.Context, filePath string, summarizati
 	}, apiKey)
 
 	if err != nil {
-		return "", "", fmt.Errorf("start transcription error: %w", err)
+		return "", "", "", fmt.Errorf("start transcription error: %w", err)
 	}
 
 	transcriptText, summaryText, err := pollTranscriptionResult(ctx, transcriptID, apiKey)
 
 	if err != nil {
-		return "", "", fmt.Errorf("polling transcription error: %w", err)
+		return "", "", "", fmt.Errorf("polling transcription error: %w", err)
 	}
 
-	return transcriptText, summaryText, nil
+	return transcriptText, summaryText, transcriptID, nil
 
 }
 
-func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan TranscriptionJobResult {
-	results := make(chan TranscriptionJobResult)
+func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan models.TranscriptionJobResult {
+	results := make(chan models.TranscriptionJobResult)
 
 	go func() {
 		defer close(results)
@@ -91,10 +67,10 @@ func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan Tra
 				return
 			default:
 				go func(f string) {
-					text, summary, err := TranscribeFileWithContext(ctx, f, false, "", "")
-					results <- TranscriptionJobResult{
+					text, summary, id, err := TranscribeFileWithContext(ctx, f, false, "", "")
+					results <- models.TranscriptionJobResult{
 						FilePath: f,
-						Result:   TranscriptionResult{Text: text, Summary: summary, Error: err},
+						Result:   models.TranscriptionResult{ID: id, Text: text, Summary: summary, Error: err},
 					}
 				}(file)
 			}
@@ -175,7 +151,7 @@ func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
 
 }
 
-func startTranscription(ctx context.Context, reqData TranscriptRequest, apiKey string) (string, error) {
+func startTranscription(ctx context.Context, reqData models.TranscriptRequest, apiKey string) (string, error) {
 
 	jsonPayload, err := json.Marshal(reqData)
 	if err != nil {
@@ -204,7 +180,7 @@ func startTranscription(ctx context.Context, reqData TranscriptRequest, apiKey s
 		return "", fmt.Errorf("transcription request failed with status %d", resp.StatusCode)
 	}
 
-	var transRes transcriptResponse
+	var transRes models.TranscriptResponse
 
 	if err := json.NewDecoder(resp.Body).Decode(&transRes); err != nil {
 		return "", err
@@ -245,7 +221,7 @@ func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (
 				return "", "", fmt.Errorf("status check failed with status %d", resp.StatusCode)
 			}
 
-			var result transcriptResponse
+			var result models.TranscriptResponse
 
 			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 				resp.Body.Close()
@@ -268,4 +244,42 @@ func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (
 			}
 		}
 	}
+}
+
+func GetTranscriptById(ctx context.Context, transcriptID string) (string, string, error) {
+
+	apiKey, err := getAPIKey()
+	if err != nil {
+		return "", "", err
+	}
+
+	endPoint := fmt.Sprintf("%s/%s", assemblyTranscriptURL, transcriptID)
+
+	req, err := http.NewRequestWithContext(ctx, "GET", endPoint, nil)
+
+	if err != nil {
+		return "", "", err
+	}
+
+	req.Header.Set("Authorization", apiKey)
+
+	resp, err := http.DefaultClient.Do(req)
+
+	if err != nil {
+		return "", "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", "", err
+	}
+
+	var transcript models.TranscriptResponse
+
+	if err := json.NewDecoder(resp.Body).Decode(&transcript); err != nil {
+		return "", "", err
+	}
+
+	return transcript.Text, transcript.Summary, err
 }

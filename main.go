@@ -40,7 +40,7 @@ func main() {
 	config.Connect()
 
 	db := config.GetDB()
-	db.AutoMigrate(&models.User{}, &models.Job{})
+	db.AutoMigrate(&models.User{})
 
 	router := gin.New()
 	router.Use(gin.Logger())
