@@ -283,3 +283,36 @@ func GetTranscriptById(ctx context.Context, transcriptID string) (string, string
 
 	return transcript.Text, transcript.Summary, err
 }
+
+func DeleteTranscript(ctx context.Context, transcriptID string) (string, error) {
+
+	apiKey, err := getAPIKey()
+
+	if err != nil {
+		return "", err
+	}
+
+	endPoint := fmt.Sprintf("%s/%s", assemblyTranscriptURL, transcriptID)
+
+	req, err := http.NewRequestWithContext(ctx, "DELETE", endPoint, nil)
+
+	if err != nil {
+		return "", err
+	}
+
+	req.Header.Set("Authorization", apiKey)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", err
+	}
+
+	return "Successfully delete the transcript", err
+
+}

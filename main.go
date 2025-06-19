@@ -40,7 +40,11 @@ func main() {
 	config.Connect()
 
 	db := config.GetDB()
-	db.AutoMigrate(&models.User{})
+	err = db.AutoMigrate(&models.User{}, &models.Transcriptions{})
+
+	if err != nil {
+		log.Fatal("Failed to migrate database: ", err)
+	}
 
 	router := gin.New()
 	router.Use(gin.Logger())

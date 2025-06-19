@@ -8,5 +8,6 @@ import (
 func TranscribeRoutes(incomingRoutes *gin.Engine) {
 	incomingRoutes.POST("/transcript", controllers.TranscriptHandler())
 	incomingRoutes.GET("/transcript/:transcript_id", controllers.GetTranscript())
-	incomingRoutes.DELETE("/transcribe", controllers.DeleteTranscript())
+	incomingRoutes.GET("/transcripts", controllers.GetTranscriptsByUser())
+	incomingRoutes.DELETE("/transcript/:transcript_id", controllers.DeleteTranscript())
 }

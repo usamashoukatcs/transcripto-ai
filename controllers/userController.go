@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -44,9 +43,6 @@ func SignUp() gin.HandlerFunc {
 
 		hashedPassword := HashPassword(*user.Password)
 		user.Password = &hashedPassword
-
-		user.Created_at = time.Now()
-		user.Updated_at = time.Now()
 
 		token, refreshToken, _ := helpers.GenerateToken(*user.Email, *user.First_name, *user.Last_name, *user.User_type, user.User_id)
 
@@ -96,8 +92,6 @@ func Login() gin.HandlerFunc {
 		foundUser.Token = &token
 
 		foundUser.Refresh_Token = &refreshToken
-
-		foundUser.Updated_at = time.Now()
 
 		config.GetDB().Save(&foundUser)
 
