@@ -22,7 +22,7 @@ const (
 	assemblyAPIKeyEnv     = "ASSEMBLY_AI_API_KEY"
 )
 
-func TranscribeFileWithContext(ctx context.Context, filePath string, summarization bool, summaryModel, summaryType string) (string, string, string, error) {
+func TranscribeFileWithContext(ctx context.Context, filePath string) (string, string, string, error) {
 
 	apiKey, err := getAPIKey()
 	if err != nil {
@@ -37,9 +37,9 @@ func TranscribeFileWithContext(ctx context.Context, filePath string, summarizati
 
 	transcriptID, err := startTranscription(ctx, models.TranscriptRequest{
 		AudioURL:      uploadURL,
-		Summarization: summarization,
-		SummaryModel:  summaryModel,
-		SummaryType:   summaryType,
+		Summarization: true,
+		SummaryModel:  "informative",
+		SummaryType:   "bullets",
 	}, apiKey)
 
 	if err != nil {
@@ -67,7 +67,7 @@ func TranscribeFilesConcurrently(ctx context.Context, files []string) <-chan mod
 				return
 			default:
 				go func(f string) {
-					text, summary, id, err := TranscribeFileWithContext(ctx, f, false, "", "")
+					text, summary, id, err := TranscribeFileWithContext(ctx, f)
 					results <- models.TranscriptionJobResult{
 						FilePath: f,
 						Result:   models.TranscriptionResult{ID: id, Text: text, Summary: summary, Error: err},

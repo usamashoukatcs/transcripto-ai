@@ -27,9 +27,6 @@ func TranscriptHandler() gin.HandlerFunc {
 		transcribedText, summary, transcriptID, err := services.TranscribeFileWithContext(
 			ctx,
 			req.AudioURL,
-			req.Summarization,
-			req.SummaryModel,
-			req.SummaryType,
 		)
 
 		if err != nil {

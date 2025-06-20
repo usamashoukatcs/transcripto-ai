@@ -73,7 +73,7 @@ func Login() gin.HandlerFunc {
 			return
 		}
 
-		result := config.GetDB().Where("email = ?", user.Email).First(&foundUser)
+		result := config.GetDB().Preload("Transcripts").Where("email = ?", user.Email).First(&foundUser)
 
 		if result.RowsAffected == 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "User was not found. Please signup!"})
