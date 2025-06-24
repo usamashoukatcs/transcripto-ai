@@ -54,6 +54,7 @@ func main() {
 	router.Use(middleware.Authentication())
 
 	routes.TranscribeRoutes(router)
+	routes.TTSRoutes(router)
 
 	port := os.Getenv("PORT")
 	if port == "" {
