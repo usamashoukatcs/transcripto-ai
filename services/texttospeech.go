@@ -15,7 +15,7 @@ func ProcessTTS(text string) (string, error) {
 
 	client, err := texttospeech.NewClient(ctx)
 	if err != nil {
-		return "", nil
+		return "", fmt.Errorf("failed to create TTS client: %w", err)
 	}
 	defer client.Close()
 
@@ -24,8 +24,8 @@ func ProcessTTS(text string) (string, error) {
 			InputSource: &texttospeechpb.SynthesisInput_Text{Text: text},
 		},
 		Voice: &texttospeechpb.VoiceSelectionParams{
-			LanguageCode: "en-US",
-			SsmlGender:   texttospeechpb.SsmlVoiceGender_NEUTRAL,
+			LanguageCode: "ar-XA",
+			SsmlGender:   texttospeechpb.SsmlVoiceGender_MALE,
 		},
 		AudioConfig: &texttospeechpb.AudioConfig{
 			AudioEncoding: texttospeechpb.AudioEncoding_MP3,
@@ -34,14 +34,14 @@ func ProcessTTS(text string) (string, error) {
 
 	resp, err := client.SynthesizeSpeech(ctx, req)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("TTS synthesis failed: %w", err)
 	}
 
 	filename := fmt.Sprintf("tts_output_%d.mp3", time.Now().Unix())
 
 	err = os.WriteFile(filename, resp.AudioContent, 0644)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to write file: %w", err)
 	}
 
 	return filename, nil
