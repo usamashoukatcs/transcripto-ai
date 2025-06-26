@@ -10,7 +10,7 @@ import (
 	texttospeechpb "cloud.google.com/go/texttospeech/apiv1/texttospeechpb"
 )
 
-func ProcessTTS(text string) (string, error) {
+func ProcessTTS(text, languageCode, gender string) (string, error) {
 	ctx := context.Background()
 
 	client, err := texttospeech.NewClient(ctx)
@@ -24,8 +24,8 @@ func ProcessTTS(text string) (string, error) {
 			InputSource: &texttospeechpb.SynthesisInput_Text{Text: text},
 		},
 		Voice: &texttospeechpb.VoiceSelectionParams{
-			LanguageCode: "ar-XA",
-			SsmlGender:   texttospeechpb.SsmlVoiceGender_MALE,
+			LanguageCode: languageCode,
+			SsmlGender:   getGenderEnum(gender),
 		},
 		AudioConfig: &texttospeechpb.AudioConfig{
 			AudioEncoding: texttospeechpb.AudioEncoding_MP3,
@@ -46,4 +46,17 @@ func ProcessTTS(text string) (string, error) {
 
 	return filename, nil
 
+}
+
+func getGenderEnum(gender string) texttospeechpb.SsmlVoiceGender {
+	switch gender {
+	case "MALE":
+		return texttospeechpb.SsmlVoiceGender_MALE
+	case "FEMALE":
+		return texttospeechpb.SsmlVoiceGender_FEMALE
+	case "NEUTRAL":
+		return texttospeechpb.SsmlVoiceGender_NEUTRAL
+	default:
+		return texttospeechpb.SsmlVoiceGender_SSML_VOICE_GENDER_UNSPECIFIED
+	}
 }

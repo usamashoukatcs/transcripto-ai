@@ -8,7 +8,9 @@ import (
 )
 
 type TTSRequest struct {
-	Text string `json:"text"`
+	Text         string `json:"text"`
+	LanguageCode string `json:"language_code"`
+	Gender       string `json:"gender"`
 }
 
 func TextToSpeechHandler() gin.HandlerFunc {
@@ -16,11 +18,11 @@ func TextToSpeechHandler() gin.HandlerFunc {
 		var request TTSRequest
 
 		if err := c.BindJSON(&request); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Text is required"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input"})
 			return
 		}
 
-		outputPath, err := services.ProcessTTS(request.Text)
+		outputPath, err := services.ProcessTTS(request.Text, request.LanguageCode, request.Gender)
 
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Text to speech failed" + err.Error()})
