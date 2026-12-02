@@ -1,9 +1,9 @@
 package controllers
 
 import (
-	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -21,7 +21,7 @@ func SignUp() gin.HandlerFunc {
 		var user models.User
 
 		if err := c.BindJSON(&user); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 			return
 		}
 
@@ -37,16 +37,22 @@ func SignUp() gin.HandlerFunc {
 		result := config.GetDB().Where("email = ? OR phone = ?", user.Email, user.Phone).First(&existingUser)
 
 		if result.RowsAffected > 0 {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Email or phone already exists!"})
+			c.JSON(http.StatusConflict, gin.H{"error": "Email or phone already exists"})
 			return
 		}
 
 		hashedPassword := HashPassword(*user.Password)
 		user.Password = &hashedPassword
 
-		token, refreshToken, _ := helpers.GenerateToken(*user.Email, *user.First_name, *user.Last_name, *user.User_type, user.User_id)
-
+		userType := "USER"
+		user.User_type = &userType
 		user.User_id = uuid.New().String()
+
+		token, refreshToken, err := helpers.GenerateToken(*user.Email, *user.First_name, *user.Last_name, *user.User_type, user.User_id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
+			return
+		}
 
 		user.Token = &token
 
@@ -68,26 +74,35 @@ func Login() gin.HandlerFunc {
 		var user models.User
 		var foundUser models.User
 
-		if err := c.BindJSON(&user); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		if err := c.BindJSON(&user); err != nil || user.Email == nil || user.Password == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Email and password are required"})
 			return
 		}
 
-		result := config.GetDB().Preload("Transcripts").Where("email = ?", user.Email).First(&foundUser)
+		result := config.GetDB().Where("email = ?", user.Email).First(&foundUser)
 
-		if result.RowsAffected == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "User was not found. Please signup!"})
+		if result.RowsAffected == 0 || foundUser.Password == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Email or password is incorrect"})
 			return
 		}
 
 		isValid, msg := VerifyPassword(*user.Password, *foundUser.Password)
 
 		if !isValid {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": msg})
 			return
 		}
 
-		token, refreshToken, _ := helpers.GenerateToken(*foundUser.Email, *foundUser.First_name, *foundUser.Last_name, *foundUser.User_type, foundUser.User_id)
+		userType := "USER"
+		if foundUser.User_type != nil {
+			userType = *foundUser.User_type
+		}
+
+		token, refreshToken, err := helpers.GenerateToken(*foundUser.Email, *foundUser.First_name, *foundUser.Last_name, userType, foundUser.User_id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Login failed"})
+			return
+		}
 
 		foundUser.Token = &token
 
@@ -95,11 +110,17 @@ func Login() gin.HandlerFunc {
 
 		config.GetDB().Save(&foundUser)
 
-		c.SetCookie("token", token, 3600, "/", "", false, true)
+		c.SetSameSite(http.SameSiteStrictMode)
+		c.SetCookie("token", token, 3600, "/", "", os.Getenv("COOKIE_SECURE") != "false", true)
 
 		helpers.UpdateAllTokens(token, refreshToken, foundUser.User_id)
 
-		c.JSON(http.StatusOK, foundUser)
+		c.JSON(http.StatusOK, gin.H{
+			"user_id":    foundUser.User_id,
+			"email":      foundUser.Email,
+			"first_name": foundUser.First_name,
+			"last_name":  foundUser.Last_name,
+		})
 	}
 }
 
@@ -120,7 +141,7 @@ func VerifyPassword(userPassword, providedPassword string) (bool, string) {
 	msg := ""
 
 	if err != nil {
-		msg = fmt.Sprintf("Email or password is incorrect!")
+		msg = "Email or password is incorrect"
 		check = false
 	}
 

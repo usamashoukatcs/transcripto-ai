@@ -1,3 +1,13 @@
+# Local environment / secrets
 .env
-test/
+*.json.key
+credentials*.json
+
+# Runtime data
 uploads/
+tts_output_*.mp3
+test/
+
+# Binaries
+/transcripto-ai
+*.exe

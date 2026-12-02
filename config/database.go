@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"os"
 
 	"github.com/joho/godotenv"
@@ -15,11 +14,7 @@ var (
 )
 
 func Connect() {
-	err := godotenv.Load(".env")
-
-	if err != nil {
-		log.Fatal("Error loading .env file")
-	}
+	_ = godotenv.Load(".env")
 
 	user := os.Getenv("DB_USER")
 	pass := os.Getenv("DB_PASSWORD")

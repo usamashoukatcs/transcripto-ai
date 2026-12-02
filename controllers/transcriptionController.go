@@ -2,8 +2,12 @@ package controllers
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,16 +25,23 @@ func TranscriptHandler() gin.HandlerFunc {
 			return
 		}
 
+		audioPath, err := safeUploadPath(req.AudioURL)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "audio_url must be a file inside the upload directory"})
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
 		defer cancel()
 
 		transcribedText, summary, transcriptID, err := services.TranscribeFileWithContext(
 			ctx,
-			req.AudioURL,
+			audioPath,
 		)
 
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Transcription failed!", "details": err.Error()})
+			log.Println("transcription failed:", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "Transcription failed"})
 			return
 		}
 
@@ -62,10 +73,8 @@ func TranscriptHandler() gin.HandlerFunc {
 
 		user.Transcripts = append(user.Transcripts, transcription)
 
-		fmt.Println("UserID", transcription.UserID)
-
 		if err := config.GetDB().Create(&transcription).Error; err != nil {
-			fmt.Println("DB Error:", err)
+			log.Println("DB error:", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save transcription to database"})
 			return
 		}
@@ -115,13 +124,18 @@ func GetTranscript() gin.HandlerFunc {
 
 		transID := c.Param("transcript_id")
 
+		if _, ok := ownedTranscript(c, transID); !ok {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
 		defer cancel()
 
 		transcript, summary, err := services.GetTranscriptById(ctx, transID)
 
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get the transcription", "details": err.Error()})
+			log.Println("get transcript failed:", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "Failed to get the transcription"})
 			return
 		}
 
@@ -138,16 +152,66 @@ func DeleteTranscript() gin.HandlerFunc {
 
 		transID := c.Param("transcript_id")
 
+		owned, ok := ownedTranscript(c, transID)
+		if !ok {
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
 		defer cancel()
 
 		_, err := services.DeleteTranscript(ctx, transID)
 
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the transcript", "details": err.Error()})
+			log.Println("delete transcript failed:", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "Failed to delete the transcript"})
 			return
 		}
 
+		config.GetDB().Delete(&owned)
+
 		c.JSON(http.StatusOK, gin.H{"success": "Successfully delete the transcript!"})
 	}
+}
+
+func ownedTranscript(c *gin.Context, transcriptID string) (models.Transcriptions, bool) {
+	var t models.Transcriptions
+
+	user, err := models.FindUserByEmail(c.GetString("Email"))
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return t, false
+	}
+
+	result := config.GetDB().Where("transcript_id = ? AND user_id = ?", transcriptID, user.ID).First(&t)
+	if result.Error != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Transcript not found"})
+		return t, false
+	}
+
+	return t, true
+}
+
+func safeUploadPath(name string) (string, error) {
+	dir := os.Getenv("UPLOAD_DIR")
+	if dir == "" {
+		dir = "uploads"
+	}
+
+	base, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+
+	if filepath.IsAbs(name) {
+		return "", errors.New("absolute paths are not allowed")
+	}
+
+	full := filepath.Join(base, name)
+	rel, err := filepath.Rel(base, full)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", errors.New("path outside upload directory")
+	}
+
+	return full, nil
 }

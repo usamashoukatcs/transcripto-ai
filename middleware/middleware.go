@@ -13,7 +13,7 @@ func Authentication() gin.HandlerFunc {
 		clientToken, err := c.Cookie("token")
 
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Authorization Required!"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization required"})
 			c.Abort()
 			return
 		}
@@ -21,7 +21,7 @@ func Authentication() gin.HandlerFunc {
 		claims, msg := helpers.ValidateToken(clientToken)
 
 		if msg != "" {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": msg})
 			c.Abort()
 			return
 		}

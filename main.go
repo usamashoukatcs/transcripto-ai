@@ -14,10 +14,12 @@ import (
 
 func main() {
 
-	err := godotenv.Load(".env")
+	if err := godotenv.Load(".env"); err != nil {
+		log.Println("No .env file found, using environment variables")
+	}
 
-	if err != nil {
-		log.Fatal("Error loading .env file")
+	if len(os.Getenv("SECRET_KEY")) < 32 {
+		log.Fatal("SECRET_KEY must be set and at least 32 characters long")
 	}
 
 	// args := cli.ParseArgs()
@@ -40,14 +42,14 @@ func main() {
 	config.Connect()
 
 	db := config.GetDB()
-	err = db.AutoMigrate(&models.User{}, &models.Transcriptions{})
+	err := db.AutoMigrate(&models.User{}, &models.Transcriptions{})
 
 	if err != nil {
 		log.Fatal("Failed to migrate database: ", err)
 	}
 
 	router := gin.New()
-	router.Use(gin.Logger())
+	router.Use(gin.Logger(), gin.Recovery())
 
 	routes.UserRoutes(router)
 
