@@ -18,11 +18,19 @@ var validate = validator.New()
 
 func SignUp() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var user models.User
+		var input models.User
 
-		if err := c.BindJSON(&user); err != nil {
+		if err := c.BindJSON(&input); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 			return
+		}
+
+		user := models.User{
+			First_name: input.First_name,
+			Last_name:  input.Last_name,
+			Email:      input.Email,
+			Phone:      input.Phone,
+			Password:   input.Password,
 		}
 
 		validationErr := validate.Struct(user)
@@ -113,7 +121,10 @@ func Login() gin.HandlerFunc {
 		c.SetSameSite(http.SameSiteStrictMode)
 		c.SetCookie("token", token, 3600, "/", "", os.Getenv("COOKIE_SECURE") != "false", true)
 
-		helpers.UpdateAllTokens(token, refreshToken, foundUser.User_id)
+		if err := helpers.UpdateAllTokens(token, refreshToken, foundUser.User_id); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Login failed"})
+			return
+		}
 
 		c.JSON(http.StatusOK, gin.H{
 			"user_id":    foundUser.User_id,

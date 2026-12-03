@@ -89,7 +89,7 @@ func getAPIKey() (string, error) {
 }
 
 func uploadFile(ctx context.Context, filePath, apiKey string) (string, error) {
-	file, err := os.Open(filePath)
+	file, err := os.Open(filePath) // #nosec G304 -- filePath is checked by safeUploadPath and stays inside UPLOAD_DIR
 	if err != nil {
 		return "", err
 	}
@@ -217,18 +217,18 @@ func pollTranscriptionResult(ctx context.Context, transcriptID, apiKey string) (
 			}
 
 			if resp.StatusCode != http.StatusOK {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				return "", "", fmt.Errorf("status check failed with status %d", resp.StatusCode)
 			}
 
 			var result models.TranscriptResponse
 
 			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				return "", "", err
 			}
 
-			resp.Body.Close()
+			_ = resp.Body.Close()
 
 			switch result.Status {
 			case "completed":

@@ -39,7 +39,7 @@ func ProcessTTS(text, languageCode, gender string) (string, error) {
 
 	filename := fmt.Sprintf("tts_output_%d.mp3", time.Now().Unix())
 
-	err = os.WriteFile(filename, resp.AudioContent, 0644)
+	err = os.WriteFile(filename, resp.AudioContent, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("failed to write file: %w", err)
 	}

@@ -1,5 +1,7 @@
 # Transcripto AI
 
+[![CI](https://github.com/usamashoukatcs/transcripto-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/usamashoukatcs/transcripto-ai/actions/workflows/ci.yml)
+
 A REST API in Go for speech-to-text with automatic summaries (AssemblyAI) and text-to-speech (Google Cloud), with JWT-based user accounts.
 
 ## Features
@@ -52,11 +54,20 @@ For local development over plain http, set `COOKIE_SECURE=false`.
 - JWTs are signed with HS256, and validation accepts only HS256 and requires an expiry. The server refuses to start unless `SECRET_KEY` is at least 32 characters.
 - The session cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` by default.
 - Every transcript route requires a valid token, and reading or deleting a transcript is only allowed for its owner (other users get 404).
-- New accounts always get the `USER` role. The role can't be set from the request body.
+- New accounts always get the `USER` role. Signup only copies name, email, phone and password from the request, so the role, IDs and transcripts can't be set by the client.
 - Login returns the same error for an unknown email and a wrong password, so it doesn't reveal which emails are registered.
 - Input validation: required fields, email format and password length on signup. Audio paths are restricted to `UPLOAD_DIR`, which blocks absolute paths and `../`. TTS text is limited to 5000 bytes.
 - Error responses don't include internal error details; those are only logged on the server.
-- No known vulnerabilities in the dependencies (govulncheck, December 2026).
+- CI runs `go vet`, the tests, `govulncheck` and `gosec` on every push and pull request.
+
+## Tests
+
+`go test ./...` runs HTTP tests against the real router with an in-memory SQLite database (no MySQL or API keys needed). They check that:
+
+- requests with no token, a forged, unsigned, expired or edited token are rejected with 401
+- one user can't read, delete or list another user's transcript (404)
+- signup ignores `user_type`, `user_id`, `ID` and `transcripts` sent by the client
+- audio paths with `../` or an absolute path are rejected (400)
 
 ## Limitations and future work
 
@@ -64,7 +75,6 @@ For local development over plain http, set `COOKIE_SECURE=false`.
 - There is no refresh endpoint yet. The refresh token is created but not used, and both tokens are stored in the database in plain text.
 - No rate limiting on login or on the paid AI endpoints.
 - The generated MP3 is saved on the server and its file name is returned, but there's no download endpoint.
-- No automated tests.
 
 ## Credits
 

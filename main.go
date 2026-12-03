@@ -4,10 +4,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"github.com/usama1031/transcripto-ai/config"
-	"github.com/usama1031/transcripto-ai/middleware"
 	"github.com/usama1031/transcripto-ai/models"
 	"github.com/usama1031/transcripto-ai/routes"
 )
@@ -48,21 +46,13 @@ func main() {
 		log.Fatal("Failed to migrate database: ", err)
 	}
 
-	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery())
-
-	routes.UserRoutes(router)
-
-	router.Use(middleware.Authentication())
-
-	routes.TranscribeRoutes(router)
-	routes.TTSRoutes(router)
+	router := routes.NewRouter()
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "5000"
 	}
 
-	router.Run(":" + port)
+	log.Fatal(router.Run(":" + port))
 
 }
